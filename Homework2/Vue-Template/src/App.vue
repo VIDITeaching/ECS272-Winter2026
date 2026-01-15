@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import Example from './components/Example.vue'
+import GenreBarChart from './components/GenreBarChart.vue'
 import Notes from './components/Notes.vue'
 import NotesWithStore from './components/NotesWithStore.vue'
 
@@ -10,8 +10,8 @@ import NotesWithStore from './components/NotesWithStore.vue'
 <template>
   <VContainer id="main-container" class="d-flex flex-column" fluid>
     <VRow class="pa-0">
-      <VCol cols="5" class="pa-0">
-        <Example />
+      <VCol cols="12" class="pa-0">
+        <GenreBarChart />
       </VCol>
     </VRow>
 

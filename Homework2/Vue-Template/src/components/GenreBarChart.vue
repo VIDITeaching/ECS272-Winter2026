@@ -1,40 +1,45 @@
 
 <script setup lang="ts">
 import * as d3 from 'd3'
-import dataFromJson from '../../data/demo.json'
-import axios from 'axios'
 import { isEmpty, debounce } from 'lodash'
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 
 import { Bar, ComponentSize, Margin } from '../types'
 
 // A "extends" B means A inherits the properties and methods from B.
-interface CategoricalBar extends Bar {
-    category: string
+interface GenreBar extends Bar {
+    genre: string
 }
 
-const bars = ref<CategoricalBar[]>([])
+const bars = ref<GenreBar[]>([])
 const size = ref<ComponentSize>({ width: 0, height: 0 })
-const margin: Margin = { left: 50, right: 20, top: 20, bottom: 80 }
+const margin: Margin = { left: 60, right: 20, top: 20, bottom: 140 }
 
 const barContainer = ref<HTMLElement | null>(null)
 
 // Re-render when there is data and the size is set
 const canRender = computed(() => !isEmpty(bars.value) && size.value.width > 0 && size.value.height > 0)
 
-// Initialize data (runs once)
-if (!isEmpty(dataFromJson)) {
-    // dataFromJson is expected to be an object with a `data` array like before
-    // Keep this simple and synchronous for local example data
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    bars.value = (dataFromJson as any).data ?? []
-}
-
 async function read() {
-    const readFromCSV = await d3.csv('../../data/demo.csv', (d: d3.DSVRowString<'category' | 'value'>) => {
-        return { category: d.category, value: +d.value } as { category: string; value: number }
-    })
-    bars.value = readFromCSV as unknown as CategoricalBar[]
+    const rows = await d3.csv('../../data/top_1000_most_swapped_books.csv')
+    const counts = d3.rollups(
+        rows,
+        (group) => group.length,
+        (d) => (d.genre ?? '').trim()
+    )
+
+    const sorted = counts
+        .filter(([genre]) => genre.length > 0)
+        .map(([genre, count]) => ({ genre, value: count }))
+        .sort((a, b) => d3.descending(a.value, b.value))
+
+    const top = sorted.slice(0, 45)
+    const restTotal = d3.sum(sorted.slice(45), (d) => d.value)
+    if (restTotal > 0) {
+        top.push({ genre: 'Miscellaneous', value: restTotal })
+    }
+
+    bars.value = top
 }
 
 function onResize() {
@@ -47,7 +52,7 @@ function initChart() {
     const chartContainer = d3.select('#bar-svg')
 
     const yExtents = d3.extent(bars.value.map((d) => d.value as number)) as [number, number]
-    const xCategories: string[] = [...new Set(bars.value.map((d) => d.category as string))]
+    const xCategories: string[] = bars.value.map((d) => d.genre as string)
 
     const xScale = d3
         .scaleBand<string>()
@@ -60,7 +65,15 @@ function initChart() {
         .range([size.value.height - margin.bottom, margin.top])
         .domain([0, yExtents[1]])
 
-    chartContainer.append('g').attr('transform', `translate(0, ${size.value.height - margin.bottom})`).call(d3.axisBottom(xScale))
+    chartContainer
+        .append('g')
+        .attr('transform', `translate(0, ${size.value.height - margin.bottom})`)
+        .call(d3.axisBottom(xScale))
+        .selectAll('text')
+        .attr('text-anchor', 'end')
+        .attr('transform', 'rotate(-40)')
+        .attr('dx', '-0.6em')
+        .attr('dy', '0.2em')
 
     chartContainer.append('g').attr('transform', `translate(${margin.left}, 0)`).call(d3.axisLeft(yScale))
 
@@ -68,35 +81,29 @@ function initChart() {
         .append('g')
         .attr('transform', `translate(${margin.left / 2}, ${size.value.height / 2}) rotate(-90)`)
         .append('text')
-        .text('Value')
-        .style('font-size', '.8rem')
+        .text('Books')
+        .style('font-size', '.95rem')
+        .style('font-weight', 'bold')
 
     chartContainer
         .append('g')
-        .attr('transform', `translate(${size.value.width / 2 - margin.left}, ${size.value.height - margin.top - 10})`)
+        .attr('transform', `translate(${size.value.width / 2 - margin.left}, ${size.value.height - margin.top - 40})`)
         .append('text')
-        .text('Categories')
-        .style('font-size', '.8rem')
+        .text('Genres')
+        .style('font-size', '.95rem')
+        .style('font-weight', 'bold')
 
     chartContainer
         .append('g')
         .selectAll('rect')
-        .data<CategoricalBar>(bars.value)
+        .data<GenreBar>(bars.value)
         .join('rect')
-        .attr('x', (d) => (xScale(d.category) as number))
+        .attr('x', (d) => (xScale(d.genre) as number))
         .attr('y', (d) => yScale(d.value) as number)
         .attr('width', xScale.bandwidth())
         .attr('height', (d) => Math.abs(yScale(0) - yScale(d.value)))
         .attr('fill', 'teal')
 
-    chartContainer
-        .append('g')
-        .append('text')
-        .attr('transform', `translate(${size.value.width / 2}, ${size.value.height - margin.top + 5})`)
-        .attr('dy', '0.5rem')
-        .style('text-anchor', 'middle')
-        .style('font-weight', 'bold')
-        .text('Distribution of Demo Data')
 }
 
 // Watch for data and size changes to re-render
@@ -115,6 +122,7 @@ watch(
 const debouncedOnResize = debounce(onResize, 100)
 
 onMounted(() => {
+    read()
     window.addEventListener('resize', debouncedOnResize)
     // initial sizing
     onResize()
@@ -129,14 +137,47 @@ onBeforeUnmount(() => {
 <!-- "ref" registers a reference to the HTML element so that we can access it via the reference in Vue.  -->
 <!-- We use flex (d-flex) to arrange the layout-->
 <template>
-    <div class="chart-container d-flex" ref="barContainer">
-        <svg id="bar-svg" width="100%" height="100%"></svg>
+    <div class="chart-wrapper">
+        <div class="chart-header">
+            <h2>Most Swapped Books by Genre</h2>
+            <p>Top 15 genres with all others grouped as Miscellaneous.</p>
+        </div>
+        <div class="chart-container d-flex" ref="barContainer">
+            <svg id="bar-svg" width="100%" height="100%"></svg>
+        </div>
     </div>
 </template>
 
 <style scoped>
+.chart-wrapper {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    background: #f6f7fb;
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(16, 24, 40, 0.08);
+}
+
+.chart-header h2 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #121826;
+}
+
+.chart-header p {
+    margin: 0.25rem 0 0 0;
+    font-size: 0.95rem;
+    color: #5b6474;
+}
+
 .chart-container {
     height: 100%;
+    flex: 1 1 auto;
+    background: #ffffff;
+    border-radius: 10px;
+    border: 1px solid #e6e8ee;
 }
 </style>
-
