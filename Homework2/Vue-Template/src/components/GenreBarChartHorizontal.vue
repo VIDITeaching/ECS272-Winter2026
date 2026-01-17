@@ -7,6 +7,9 @@ import { Bar, ComponentSize, Margin } from '../types'
 
 interface GenreBar extends Bar {
     genre: string
+    adapted: number
+    notAdapted: number
+    total: number
 }
 
 const bars = ref<GenreBar[]>([])
@@ -19,20 +22,35 @@ const resizeObserver = ref<ResizeObserver | null>(null)
 
 async function read() {
     const rows = await d3.csv('../../data/top_1000_most_swapped_books.csv')
+    const cleaned = rows
+        .map((d) => ({
+            genre: (d.genre ?? '').trim(),
+            adapted: (d.adapted_to_movie ?? '').trim().toLowerCase() === 'true',
+        }))
+        .filter((d) => d.genre.length > 0)
+
     const counts = d3.rollups(
-        rows,
-        (group) => group.length,
-        (d) => (d.genre ?? '').trim()
+        cleaned,
+        (group) => {
+            const adaptedCount = group.filter((d) => d.adapted).length
+            return { adapted: adaptedCount, notAdapted: group.length - adaptedCount }
+        },
+        (d) => d.genre
     )
 
     const sorted = counts
-        .filter(([genre]) => genre.length > 0)
-        .map(([genre, count]) => ({ genre, value: count }))
-        .sort((a, b) => d3.descending(a.value, b.value))
+        .map(([genre, count]) => ({
+            genre,
+            adapted: count.adapted,
+            notAdapted: count.notAdapted,
+            total: count.adapted + count.notAdapted,
+            value: count.adapted + count.notAdapted,
+        }))
+        .sort((a, b) => d3.descending(a.total, b.total))
 
-    const totalCount = d3.sum(sorted, (d) => d.value)
+    const totalCount = d3.sum(sorted, (d) => d.total)
     const topTen = sorted.slice(0, 10)
-    const topCount = d3.sum(topTen, (d) => d.value)
+    const topCount = d3.sum(topTen, (d) => d.total)
     coveragePercent.value = totalCount > 0 ? (topCount / totalCount) * 100 : 0
 
     bars.value = topTen
@@ -46,7 +64,7 @@ function onResize() {
 
 function initChart() {
     const chartContainer = d3.select('#genre-bar-horizontal-svg')
-    const xMax = d3.max(bars.value, (d) => d.value) ?? 0
+    const xMax = d3.max(bars.value, (d) => d.total) ?? 0
     const yCategories: string[] = bars.value.map((d) => d.genre)
 
     const yScale = d3
@@ -62,6 +80,8 @@ function initChart() {
         .nice()
 
     const pastel = d3.schemePastel1
+    const adaptedColor = pastel[0]
+    const notAdaptedColor = pastel[2] ?? pastel[1]
 
     chartContainer
         .append('g')
@@ -93,18 +113,60 @@ function initChart() {
         .style('font-size', '1rem')
         .style('font-weight', 'bold')
 
+    const stack = d3.stack<GenreBar>().keys(['adapted', 'notAdapted'])
+    const layers = stack(bars.value)
+
     chartContainer
         .append('g')
+        .selectAll('g')
+        .data(layers)
+        .join('g')
+        .attr('fill', (d) => (d.key === 'adapted' ? adaptedColor : notAdaptedColor))
         .selectAll('rect')
-        .data<GenreBar>(bars.value)
+        .data((d) => d)
         .join('rect')
-        .attr('y', (d) => yScale(d.genre) as number)
-        .attr('x', xScale(0))
+        .attr('y', (d) => yScale(d.data.genre) as number)
+        .attr('x', (d) => xScale(d[0]))
         .attr('height', yScale.bandwidth())
-        .attr('width', (d) => xScale(d.value) - xScale(0))
-        .attr('fill', (_, i) => pastel[i % pastel.length])
-        .attr('stroke', 'rgba(0, 0, 0, 0.15)')
-        .attr('stroke-width', 0.5)
+        .attr('width', (d) => xScale(d[1]) - xScale(d[0]))
+        .attr('stroke', '#000000')
+        .attr('stroke-width', 1)
+
+    const legendX = size.value.width - margin.right - 180
+    const legendY = size.value.height - margin.bottom - 50
+    const legend = chartContainer.append('g').attr('transform', `translate(${legendX}, ${legendY})`)
+
+    legend
+        .append('rect')
+        .attr('x', 0)
+        .attr('y', 0)
+        .attr('width', 14)
+        .attr('height', 14)
+        .attr('fill', adaptedColor)
+        .attr('stroke', '#000000')
+
+    legend
+        .append('text')
+        .attr('x', 20)
+        .attr('y', 12)
+        .style('font-size', '0.9rem')
+        .text('Movie Adaption')
+
+    legend
+        .append('rect')
+        .attr('x', 0)
+        .attr('y', 20)
+        .attr('width', 14)
+        .attr('height', 14)
+        .attr('fill', notAdaptedColor)
+        .attr('stroke', '#000000')
+
+    legend
+        .append('text')
+        .attr('x', 20)
+        .attr('y', 32)
+        .style('font-size', '0.9rem')
+        .text('No Movie Adaption')
 }
 
 watch(
