@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import GenreBarChart from './components/GenreBarChart.vue'
+import GenreBarChartHorizontal from './components/GenreBarChartHorizontal.vue'
+import PublisherRatingBoxPlot from './components/PublisherRatingBoxPlot.vue'
 import Notes from './components/Notes.vue'
 import NotesWithStore from './components/NotesWithStore.vue'
 
@@ -11,7 +12,13 @@ import NotesWithStore from './components/NotesWithStore.vue'
   <VContainer id="main-container" class="d-flex flex-column" fluid>
     <VRow class="pa-0">
       <VCol cols="12" class="pa-0">
-        <GenreBarChart />
+        <GenreBarChartHorizontal />
+      </VCol>
+    </VRow>
+
+    <VRow class="pa-0">
+      <VCol cols="12" class="pa-0">
+        <PublisherRatingBoxPlot />
       </VCol>
     </VRow>
 
