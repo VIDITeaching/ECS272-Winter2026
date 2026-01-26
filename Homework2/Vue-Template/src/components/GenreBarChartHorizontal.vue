@@ -49,7 +49,7 @@ async function read() {
         .sort((a, b) => d3.descending(a.total, b.total))
 
     const totalCount = d3.sum(sorted, (d) => d.total)
-    const topTen = sorted.slice(0, 10)
+    const topTen = sorted.slice(0, 20)
     const topCount = d3.sum(topTen, (d) => d.total)
     coveragePercent.value = totalCount > 0 ? (topCount / totalCount) * 100 : 0
 
@@ -201,7 +201,7 @@ onBeforeUnmount(() => {
 <template>
     <div class="chart-wrapper">
         <div class="chart-header">
-            <h2>Top 10 Genres by Number of Swapped Books (Horizontal)</h2>
+            <h2>Top 10 Genres</h2>
             <p>Covers {{ coveragePercent.toFixed(1) }}% of the data.</p>
         </div>
         <div class="chart-container d-flex" ref="barContainer">
@@ -238,7 +238,7 @@ onBeforeUnmount(() => {
 .chart-container {
     height: 100%;
     flex: 1 1 auto;
-    min-height: 420px;
+    min-height: 260px;
     background: #ffffff;
     border-radius: 10px;
     border: 1px solid #e6e8ee;

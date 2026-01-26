@@ -6,7 +6,8 @@ import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ComponentSize, Margin } from '../types'
 
 interface BoxStats {
-    publisher: string
+    binLabel: string
+    binStart: number
     values: number[]
     q1: number
     median: number
@@ -18,39 +19,48 @@ interface BoxStats {
 
 const stats = ref<BoxStats[]>([])
 const size = ref<ComponentSize>({ width: 0, height: 0 })
-const margin: Margin = { left: 70, right: 30, top: 30, bottom: 110 }
+const margin: Margin = { left: 70, right: 30, top: 30, bottom: 90 }
 
 const plotContainer = ref<HTMLElement | null>(null)
 const resizeObserver = ref<ResizeObserver | null>(null)
+
+function binLabel(value: number, binSize: number) {
+    const start = Math.floor((value - 1) / binSize) * binSize + 1
+    const end = start + binSize - 1
+    return { label: `${start}-${end}`, start }
+}
 
 async function read() {
     const rows = await d3.csv('../../data/top_1000_most_swapped_books.csv')
     const cleaned = rows
         .map((d) => ({
-            publisher: (d.publisher ?? '').trim(),
+            pageCount: Number(d.pageCount),
             rating: Number(d.rating_average),
         }))
-        .filter((d) => d.publisher.length > 0 && Number.isFinite(d.rating))
+        .filter((d) => Number.isFinite(d.pageCount) && Number.isFinite(d.rating))
 
-    const byPublisher = d3.rollups(
-        cleaned,
-        (group) => group.map((d) => d.rating).sort(d3.ascending),
-        (d) => d.publisher
-    )
+    const binSize = 100
+    const grouped = new Map<number, number[]>()
 
-    const topPublishers = byPublisher
-        .sort((a, b) => d3.descending(a[1].length, b[1].length))
-        .slice(0, 10)
+    cleaned.forEach((d) => {
+        const { start } = binLabel(d.pageCount, binSize)
+        if (!grouped.has(start)) grouped.set(start, [])
+        grouped.get(start)?.push(d.rating)
+    })
 
-    stats.value = topPublishers.map(([publisher, values]) => {
-        const q1 = d3.quantile(values, 0.25) ?? 0
-        const median = d3.quantile(values, 0.5) ?? 0
-        const q3 = d3.quantile(values, 0.75) ?? 0
+    const entries = Array.from(grouped.entries()).sort((a, b) => d3.ascending(a[0], b[0]))
+
+    stats.value = entries.map(([start, values]) => {
+        const sorted = values.slice().sort(d3.ascending)
+        const q1 = d3.quantile(sorted, 0.25) ?? 0
+        const median = d3.quantile(sorted, 0.5) ?? 0
+        const q3 = d3.quantile(sorted, 0.75) ?? 0
         const iqr = q3 - q1
-        const min = d3.max([d3.min(values) ?? q1, q1 - 1.5 * iqr]) ?? q1
-        const max = d3.min([d3.max(values) ?? q3, q3 + 1.5 * iqr]) ?? q3
+        const min = d3.max([d3.min(sorted) ?? q1, q1 - 1.5 * iqr]) ?? q1
+        const max = d3.min([d3.max(sorted) ?? q3, q3 + 1.5 * iqr]) ?? q3
+        const label = `${start}-${start + binSize - 1}`
 
-        return { publisher, values, q1, median, q3, iqr, min, max }
+        return { binLabel: label, binStart: start, values: sorted, q1, median, q3, iqr, min, max }
     })
 }
 
@@ -61,13 +71,13 @@ function onResize() {
 }
 
 function initChart() {
-    const chart = d3.select('#publisher-boxplot-svg')
+    const chart = d3.select('#pagecount-boxplot')
     const innerWidth = size.value.width - margin.left - margin.right
     const innerHeight = size.value.height - margin.top - margin.bottom
 
     const xScale = d3
         .scaleBand<string>()
-        .domain(stats.value.map((d) => d.publisher))
+        .domain(stats.value.map((d) => d.binLabel))
         .range([margin.left, margin.left + innerWidth])
         .padding(0.35)
 
@@ -84,24 +94,25 @@ function initChart() {
         .attr('transform', `translate(0, ${margin.top + innerHeight})`)
         .call(d3.axisBottom(xScale))
         .selectAll('text')
-        .attr('text-anchor', 'middle')
-        .attr('dx', '0em')
-        .attr('dy', '0.6em')
-        .style('font-size', '0.9rem')
+        .attr('text-anchor', 'end')
+        .attr('transform', 'rotate(-25)')
+        .attr('dx', '-0.4em')
+        .attr('dy', '0.3em')
+        .style('font-size', '0.85rem')
 
     chart
         .append('g')
         .attr('transform', `translate(${margin.left}, 0)`)
         .call(d3.axisLeft(yScale))
         .selectAll('text')
-        .style('font-size', '0.9rem')
+        .style('font-size', '0.85rem')
 
     chart
         .append('g')
-        .attr('transform', `translate(${size.value.width / 2}, ${size.value.height - margin.bottom + 85})`)
+        .attr('transform', `translate(${size.value.width / 2}, ${size.value.height - margin.bottom + 75})`)
         .append('text')
-        .text('Publisher')
-        .style('font-size', '1rem')
+        .text('Book Length (Pages)')
+        .style('font-size', '0.95rem')
         .style('font-weight', 'bold')
 
     chart
@@ -109,7 +120,7 @@ function initChart() {
         .attr('transform', `translate(${margin.left / 2}, ${size.value.height / 2}) rotate(-90)`)
         .append('text')
         .text('Rating')
-        .style('font-size', '1rem')
+        .style('font-size', '0.95rem')
         .style('font-weight', 'bold')
 
     const boxWidth = xScale.bandwidth()
@@ -120,8 +131,8 @@ function initChart() {
         .data(stats.value)
         .join('line')
         .attr('class', 'whisker')
-        .attr('x1', (d) => (xScale(d.publisher) ?? 0) + boxWidth / 2)
-        .attr('x2', (d) => (xScale(d.publisher) ?? 0) + boxWidth / 2)
+        .attr('x1', (d) => (xScale(d.binLabel) ?? 0) + boxWidth / 2)
+        .attr('x2', (d) => (xScale(d.binLabel) ?? 0) + boxWidth / 2)
         .attr('y1', (d) => yScale(d.min))
         .attr('y2', (d) => yScale(d.max))
         .attr('stroke', '#4b5563')
@@ -133,7 +144,7 @@ function initChart() {
         .data(stats.value)
         .join('rect')
         .attr('class', 'box')
-        .attr('x', (d) => xScale(d.publisher) ?? 0)
+        .attr('x', (d) => xScale(d.binLabel) ?? 0)
         .attr('y', (d) => yScale(d.q3))
         .attr('width', boxWidth)
         .attr('height', (d) => yScale(d.q1) - yScale(d.q3))
@@ -146,8 +157,8 @@ function initChart() {
         .data(stats.value)
         .join('line')
         .attr('class', 'median')
-        .attr('x1', (d) => xScale(d.publisher) ?? 0)
-        .attr('x2', (d) => (xScale(d.publisher) ?? 0) + boxWidth)
+        .attr('x1', (d) => xScale(d.binLabel) ?? 0)
+        .attr('x2', (d) => (xScale(d.binLabel) ?? 0) + boxWidth)
         .attr('y1', (d) => yScale(d.median))
         .attr('y2', (d) => yScale(d.median))
         .attr('stroke', '#1f2937')
@@ -156,11 +167,11 @@ function initChart() {
     chart
         .append('g')
         .selectAll('line.whisker-cap')
-        .data(stats.value.flatMap((d) => [{ publisher: d.publisher, value: d.min }, { publisher: d.publisher, value: d.max }]))
+        .data(stats.value.flatMap((d) => [{ binLabel: d.binLabel, value: d.min }, { binLabel: d.binLabel, value: d.max }]))
         .join('line')
         .attr('class', 'whisker-cap')
-        .attr('x1', (d) => (xScale(d.publisher) ?? 0) + boxWidth * 0.2)
-        .attr('x2', (d) => (xScale(d.publisher) ?? 0) + boxWidth * 0.8)
+        .attr('x1', (d) => (xScale(d.binLabel) ?? 0) + boxWidth * 0.2)
+        .attr('x2', (d) => (xScale(d.binLabel) ?? 0) + boxWidth * 0.8)
         .attr('y1', (d) => yScale(d.value))
         .attr('y2', (d) => yScale(d.value))
         .attr('stroke', '#4b5563')
@@ -171,7 +182,7 @@ watch(
     [stats, size],
     ([statsVal, sizeVal]) => {
         if (!isEmpty(statsVal) && sizeVal.width > 0 && sizeVal.height > 0) {
-            d3.select('#publisher-boxplot-svg').selectAll('*').remove()
+            d3.select('#pagecount-boxplot').selectAll('*').remove()
             initChart()
         }
     },
@@ -199,11 +210,11 @@ onBeforeUnmount(() => {
 <template>
     <div class="chart-wrapper">
         <div class="chart-header">
-            <h2>Rating Distribution by Publisher</h2>
-            <p>Box plots show median and whiskers for the top 10 publishers by count.</p>
+            <h2>Ratings by Page Count</h2>
+            <p>Ratings grouped into 100-page bins (1-100, 101-200, ...).</p>
         </div>
         <div class="chart-container d-flex" ref="plotContainer">
-            <svg id="publisher-boxplot-svg" width="100%" height="100%"></svg>
+            <svg id="pagecount-boxplot" width="100%" height="100%"></svg>
         </div>
     </div>
 </template>
@@ -222,21 +233,21 @@ onBeforeUnmount(() => {
 
 .chart-header h2 {
     margin: 0;
-    font-size: 1.3rem;
+    font-size: 1.1rem;
     font-weight: 700;
     color: #121826;
 }
 
 .chart-header p {
     margin: 0.25rem 0 0 0;
-    font-size: 0.95rem;
+    font-size: 0.9rem;
     color: #5b6474;
 }
 
 .chart-container {
     height: 100%;
     flex: 1 1 auto;
-    min-height: 420px;
+    min-height: 260px;
     background: #ffffff;
     border-radius: 10px;
     border: 1px solid #e6e8ee;
