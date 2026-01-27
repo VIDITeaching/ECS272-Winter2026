@@ -109,6 +109,14 @@ function initChart() {
 
     chart
         .append('g')
+        .attr('transform', `translate(${margin.left}, 0)`)
+        .call(d3.axisLeft(yScale).tickSize(-innerWidth).tickFormat(() => ''))
+        .call((g) => g.select('.domain').remove())
+        .selectAll('line')
+        .attr('stroke', '#e6e8ee')
+
+    chart
+        .append('g')
         .attr('transform', `translate(${size.value.width / 2}, ${size.value.height - margin.bottom + 75})`)
         .append('text')
         .text('Book Length (Pages)')
@@ -210,8 +218,8 @@ onBeforeUnmount(() => {
 <template>
     <div class="chart-wrapper">
         <div class="chart-header">
-            <h2>Ratings by Page Count</h2>
-            <p>Ratings grouped into 100-page bins (1-100, 101-200, ...).</p>
+            <h2>Ratings vs Book Length</h2>
+            <p>How does rating vary with the length of the book?</p>
         </div>
         <div class="chart-container d-flex" ref="plotContainer">
             <svg id="pagecount-boxplot" width="100%" height="100%"></svg>

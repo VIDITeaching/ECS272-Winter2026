@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import GenreBarChartHorizontal from './components/GenreBarChartHorizontal.vue'
 import PageCountRatingBoxPlot from './components/PageCountRatingBoxPlot.vue'
+import GenreSankey from './components/GenreSankey.vue'
 // Local components are available in the template automatically with `script setup`.
 </script>
 
@@ -16,7 +17,7 @@ import PageCountRatingBoxPlot from './components/PageCountRatingBoxPlot.vue'
           <PageCountRatingBoxPlot />
         </div>
         <div class="panel-half">
-          <PageCountRatingBoxPlot />
+          <GenreSankey />
         </div>
       </VCol>
     </VRow>
