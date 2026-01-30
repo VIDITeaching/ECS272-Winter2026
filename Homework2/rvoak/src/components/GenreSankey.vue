@@ -6,10 +6,10 @@ import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 
 import { ComponentSize, Margin } from '../types'
 
-type StepKey = 'genre' | 'age' | 'language' | 'adapted'
+type StepKey = 'country' | 'age' | 'language' | 'adapted'
 
 interface BookRow {
-    genre: string
+    country: string
     age: string
     language: string
     adapted: string
@@ -32,9 +32,9 @@ const margin: Margin = { left: 20, right: 20, top: 20, bottom: 20 }
 const sankeyContainer = ref<HTMLElement | null>(null)
 const resizeObserver = ref<ResizeObserver | null>(null)
 
-const steps: StepKey[] = ['genre', 'age', 'language', 'adapted']
+const steps: StepKey[] = ['country', 'age', 'language', 'adapted']
 const stepLabels: Record<StepKey, string> = {
-    genre: 'Genre',
+    country: 'Most Popular Country',
     age: 'Age Category',
     language: 'Language',
     adapted: 'Movie Adaptation',
@@ -56,26 +56,30 @@ function topCategories(values: string[], limit: number) {
 
 async function read() {
     const rows = await d3.csv('../../data/top_1000_most_swapped_books.csv')
-    const cleaned: BookRow[] = rows.map((d) => ({
-        genre: (d.genre ?? '').trim(),
-        age: (d.age_category ?? '').trim(),
-        language: (d.language ?? '').trim(),
-        adapted: (d.adapted_to_movie ?? '').trim().toLowerCase() === 'true' ? 'Yes' : 'No',
-    }))
+    const cleaned: BookRow[] = rows
+        .map((d) => {
+            const rawCountry = (d.most_popular_country ?? '').trim()
+            const normalizedCountry = rawCountry.toLowerCase() === 'us' ? 'USA' : rawCountry
+            return {
+                country: normalizedCountry,
+                age: (d.age_category ?? '').trim(),
+                language: (d.language ?? '').trim(),
+                adapted: (d.adapted_to_movie ?? '').trim().toLowerCase() === 'true' ? 'Yes' : 'No',
+            }
+        })
+        .filter((d) => d.country.length > 0)
 
-    const topGenre = topCategories(cleaned.map((d) => d.genre || 'Unknown'), 20)
+    const topCountry = topCategories(cleaned.map((d) => d.country || 'Unknown'), 10)
     const topAge = topCategories(cleaned.map((d) => d.age || 'Unknown'), 10)
     const topLanguage = topCategories(cleaned.map((d) => d.language || 'Unknown'), 10)
     const topAdapted = new Set(['Yes', 'No'])
 
-    const mapped = cleaned
-        .filter((d) => topGenre.has(d.genre))
-        .map((d) => ({
-            genre: d.genre,
-            age: topAge.has(d.age) ? d.age : 'MISC',
-            language: topLanguage.has(d.language) ? d.language : 'MISC',
-            adapted: topAdapted.has(d.adapted) ? d.adapted : 'MISC',
-        }))
+    const mapped = cleaned.map((d) => ({
+        country: topCountry.has(d.country) ? d.country : 'Other',
+        age: topAge.has(d.age) ? d.age : 'MISC',
+        language: topLanguage.has(d.language) ? d.language : 'MISC',
+        adapted: topAdapted.has(d.adapted) ? d.adapted : 'MISC',
+    }))
 
     const nodeMap = new Map<string, NodeDatum>()
     function nodeId(step: StepKey, name: string) {
@@ -241,7 +245,7 @@ onBeforeUnmount(() => {
 <template>
     <div class="chart-wrapper">
         <div class="chart-header">
-            <h2>Genre to Movie Adaptation Flow</h2>
+            <h2>Movie Adaptation Flow</h2>
             <p>Which segments of the catalog contribute most to movie adaptations?</p>
         </div>
         <div class="chart-container d-flex" ref="sankeyContainer">
