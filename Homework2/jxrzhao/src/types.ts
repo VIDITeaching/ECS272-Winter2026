@@ -19,3 +19,16 @@ export interface Point {
 export interface Bar{
     readonly value: number;
 }
+
+export interface Athlete {
+    id: string;
+    name: string;
+    sport: string;
+    gender: string;
+    country: string;
+    age: number;
+    x?: number;
+    y?: number;
+    vx?: number;
+    vy?: number;
+  }

@@ -20,4 +20,10 @@ body {
 
 .chart-container{
   height: 100%;
+  width: 100%
+}
+
+.axis-label {
+  font-size: 0.9rem;
+  fill: #333; /* Optional: Set text color */
 }
