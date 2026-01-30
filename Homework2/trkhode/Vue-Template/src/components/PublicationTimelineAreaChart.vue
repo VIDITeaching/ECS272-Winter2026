@@ -1,0 +1,309 @@
+<script setup lang="ts">
+import * as d3 from 'd3'
+import { debounce } from 'lodash'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
+interface DecadeStack {
+  decade: number
+  children: number
+  adult: number
+  total: number
+}
+
+const series = ref<DecadeStack[]>([])
+const displaySeries = ref<DecadeStack[]>([])
+const size = ref({ width: 0, height: 0 })
+const margin = { top: 56, right: 32, bottom: 72, left: 72 }
+const container = ref<HTMLElement | null>(null)
+const resizeObserver = ref<ResizeObserver | null>(null)
+const yearSpan = ref('')
+
+const colors = {
+  children: '#1e88e5', // darker blue for contrast
+  adult: '#ffb703', // amber
+}
+
+async function read() {
+  const dataUrl = new URL('../../data/top_1000_most_swapped_books.csv', import.meta.url).href
+  try {
+    const rows = await d3.csv(dataUrl)
+
+    const cleaned = rows
+      .map((d) => {
+        const year = Number(d.publicationYear)
+        const age = (d.age_category ?? '').trim()
+        return { year: Number.isFinite(year) ? year : null, age }
+      })
+      .filter((d) => d.year !== null && d.age.length > 0)
+
+    if (cleaned.length === 0) {
+      series.value = []
+      return
+    }
+
+    const minYear = d3.min(cleaned, (d) => d.year!)!
+    const maxYear = d3.max(cleaned, (d) => d.year!)!
+
+    const byDecade = d3.rollups(
+      cleaned,
+      (group) => ({
+        children: group.filter((d) => d.age.toLowerCase() === 'children').length,
+        adult: group.filter((d) => d.age.toLowerCase() !== 'children').length,
+      }),
+      (d) => Math.floor(d.year! / 10) * 10
+    )
+
+    const aggregated = byDecade
+      .map(([decade, counts]) => ({
+        decade,
+        children: counts.children,
+        adult: counts.adult,
+        total: counts.children + counts.adult,
+      }))
+      .sort((a, b) => d3.ascending(a.decade, b.decade))
+
+    series.value = aggregated
+
+    // Focus on the most recent ~170 years to make the area visible, but keep
+    // the earliest decade if the dataset is smaller.
+    const maxDecade = d3.max(aggregated, (d) => d.decade) ?? 0
+    const minDecade = d3.min(aggregated, (d) => d.decade) ?? 0
+    const focusSpan = 170
+    const focusStart = Math.max(minDecade, maxDecade - focusSpan)
+    displaySeries.value = aggregated.filter((d) => d.decade >= focusStart)
+
+    const displayedMin = d3.min(displaySeries.value, (d) => d.decade) ?? minDecade
+    const displayedMax = d3.max(displaySeries.value, (d) => d.decade) ?? maxDecade
+    yearSpan.value = `${displayedMin}–${displayedMax + 9}`
+  } catch (err) {
+    console.error('Failed to load data for publication timeline', err)
+    series.value = []
+    displaySeries.value = []
+  }
+}
+
+function onResize() {
+  const el = container.value
+  if (!el) return
+  size.value = { width: el.clientWidth, height: el.clientHeight }
+}
+
+function render() {
+  if (displaySeries.value.length === 0 || size.value.width === 0 || size.value.height === 0) return
+
+  const svg = d3.select<SVGSVGElement, unknown>('#publication-area-svg')
+  svg.selectAll('*').remove()
+
+  const xDomain: [number, number] = [
+    d3.min(displaySeries.value, (d) => d.decade)!,
+    d3.max(displaySeries.value, (d) => d.decade)! + 10,
+  ]
+  const yMax = d3.max(displaySeries.value, (d) => d.total)! || 1
+
+  const xScale = d3
+    .scaleLinear()
+    .domain(xDomain)
+    .range([margin.left, size.value.width - margin.right])
+
+  const yScale = d3
+    .scaleLinear()
+    .domain([0, yMax])
+    .nice()
+    .range([size.value.height - margin.bottom, margin.top])
+
+  const stackGen = d3
+    .stack<DecadeStack>()
+    .keys(['children', 'adult'] as const)
+    .order(d3.stackOrderNone)
+    .offset(d3.stackOffsetNone)
+
+  const stacked = stackGen(displaySeries.value)
+
+  const area = d3
+    .area<d3.SeriesPoint<DecadeStack>>()
+    .x((d) => xScale(d.data.decade))
+    .y0((d) => yScale(d[0]))
+    .y1((d) => yScale(d[1]))
+    .curve(d3.curveMonotoneX)
+
+  svg
+    .append('g')
+    .attr('transform', `translate(0, ${size.value.height - margin.bottom})`)
+    .call(
+      d3
+        .axisBottom(xScale)
+        .ticks(8)
+        .tickFormat((d) => `${d}s`)
+    )
+    .selectAll('text')
+    .style('font-size', '0.9rem')
+
+  svg
+    .append('g')
+    .attr('transform', `translate(${margin.left}, 0)`)
+    .call(d3.axisLeft(yScale).ticks(6))
+    .selectAll('text')
+    .style('font-size', '0.9rem')
+
+  // grid lines
+  svg
+    .append('g')
+    .attr('class', 'grid')
+    .attr('transform', `translate(${margin.left}, 0)`)
+    .call(
+      d3
+        .axisLeft(yScale)
+        .ticks(6)
+        .tickSize(-(size.value.width - margin.left - margin.right))
+        .tickFormat(() => '')
+    )
+    .selectAll('line')
+    .attr('stroke', '#e6e8ee')
+
+  const layer = svg.append('g')
+
+  layer
+    .selectAll('path')
+    .data(stacked)
+    .join('path')
+    .attr('fill', (d) => (d.key === 'children' ? colors.children : colors.adult))
+    .attr('stroke', '#111')
+    .attr('stroke-width', 0.6)
+    .attr('d', area as any)
+    .attr('opacity', 0.95)
+
+  // Title
+  svg
+    .append('text')
+    .attr('x', margin.left)
+    .attr('y', margin.top - 20)
+    .attr('font-size', '1.2rem')
+    .attr('font-weight', '700')
+    .text('Publication timeline by audience')
+
+  // Subtitle
+  svg
+    .append('text')
+    .attr('x', margin.left)
+    .attr('y', margin.top - 4)
+    .attr('font-size', '0.9rem')
+    .attr('fill', '#5b6474')
+    .text(`Books ${yearSpan.value}`)
+
+  // Axis labels
+  svg
+    .append('text')
+    .attr('x', (margin.left + size.value.width - margin.right) / 2)
+    .attr('y', size.value.height - 16)
+    .attr('text-anchor', 'middle')
+    .attr('font-size', '1rem')
+    .attr('font-weight', '600')
+    .text('Publication decade')
+
+  svg
+    .append('text')
+    .attr('transform', `translate(${margin.left - 46}, ${(margin.top + size.value.height - margin.bottom) / 2}) rotate(-90)`)
+    .attr('text-anchor', 'middle')
+    .attr('font-size', '1rem')
+    .attr('font-weight', '600')
+    .text('Number of books')
+
+  // Legend
+  const legend = svg
+    .append('g')
+    .attr('transform', `translate(${size.value.width - margin.right - 170}, ${margin.top - 32})`)
+
+  // subtle background to separate from axis line
+  legend
+    .append('rect')
+    .attr('x', -12)
+    .attr('y', -8)
+    .attr('width', 190)
+    .attr('height', 28)
+    .attr('rx', 6)
+    .attr('fill', 'rgba(255,255,255,0.9)')
+    .attr('stroke', '#d3d6dd')
+    .attr('stroke-width', 0.8)
+
+  const entries = [
+    { key: 'Children', color: colors.children },
+    { key: 'Adult', color: colors.adult },
+  ]
+
+  legend
+    .selectAll('g')
+    .data(entries)
+    .join('g')
+    .attr('transform', (_d, i) => `translate(${i * 90}, 0)`)
+    .call((g) => {
+      g.append('rect').attr('width', 14).attr('height', 14).attr('fill', (d) => d.color).attr('stroke', '#111')
+      g.append('text').attr('x', 20).attr('y', 12).attr('font-size', '0.9rem').text((d) => d.key)
+    })
+}
+
+const debouncedResize = debounce(onResize, 120)
+
+onMounted(() => {
+  read()
+  if (container.value) {
+    resizeObserver.value = new ResizeObserver(() => onResize())
+    resizeObserver.value.observe(container.value)
+  }
+  window.addEventListener('resize', debouncedResize)
+  onResize()
+})
+
+onBeforeUnmount(() => {
+  resizeObserver.value?.disconnect()
+  window.removeEventListener('resize', debouncedResize)
+})
+
+watch([series, size], () => render(), { deep: true })
+</script>
+
+<template>
+  <div class="chart-wrapper">
+    <div class="chart-header">
+      <h2>When were these books published?</h2>
+      <p>Stacked area shows counts by audience (Children vs Adult) over decades.</p>
+    </div>
+    <div class="chart-container" ref="container">
+      <svg id="publication-area-svg" width="100%" height="100%"></svg>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.chart-wrapper {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: #f6f7fb;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.08);
+}
+
+.chart-header h2 {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: #121826;
+}
+
+.chart-header p {
+  margin: 0.25rem 0 0 0;
+  font-size: 0.95rem;
+  color: #5b6474;
+}
+
+.chart-container {
+  height: 100%;
+  flex: 1 1 auto;
+  min-height: 260px;
+  background: #ffffff;
+  border-radius: 10px;
+  border: 1px solid #e6e8ee;
+}
+</style>
