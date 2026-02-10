@@ -314,7 +314,7 @@ export default function App() {
       {}
       <div className="banner">
         <div className="bannerInner">
-          <h1>2019-2025 Spotify Global Music Dataset Dashboard</h1>
+          <h1>2009-2025 Spotify Global Music Dataset Dashboard</h1>
 
           <div className="bannerMeta">
             <p>Hover/Click for details!</p>
@@ -361,7 +361,7 @@ export default function App() {
             <div className="cardHeader v2Header">
               <div className="v2Text">
                 <p className="title">Visualization 2: Popularity vs artist followers</p>
-                <p className="subtitle">Top 500 tracks by popularity · Color = duration (minutes).</p>
+                <p className="subtitle">Top 200 tracks by popularity · Color = duration (minutes).</p>
               </div>
 
               <div className="v2LegendWrap" aria-label="Duration legend">
@@ -667,7 +667,7 @@ function drawScatterTilesTopN(
 
   if (!dataAll.length) return fallback;
 
-  const TOP_N = 500;
+  const TOP_N = 200;
   const data = dataAll
     .slice()
     .sort((a, b) => b.track_popularity - a.track_popularity)

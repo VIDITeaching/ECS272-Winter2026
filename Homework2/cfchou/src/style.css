@@ -152,7 +152,7 @@ svg{ display:block; }
 }
 
 .legendItem .label {
-  max-width: 120px;         /* 可調 */
+  max-width: 120px;      
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -413,4 +413,98 @@ svg{ display:block; }
 .workspaceLabel{
   white-space:nowrap;
   letter-spacing: 0.2px;
+}
+
+
+
+.bannerHint {
+  margin: 0;
+  color: rgba(15, 23, 42, 0.72);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.v2HeaderRight{
+  display:flex;
+  align-items:flex-end;
+  justify-content:flex-end;
+  gap: 16px;
+  margin-left: 12px;
+}
+
+.v2Controls{
+  display:flex;
+  align-items:flex-end;
+  gap:10px;
+  flex-wrap:wrap;
+}
+
+.v1RightRow{
+  display:flex;
+  align-items:flex-start;
+  justify-content:flex-end;
+  gap:12px;
+  flex-wrap:wrap; 
+}
+
+
+.bannerHint{
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 980px;
+}
+
+.hintPrimary{
+  font-size: 13px;
+  color: rgba(15,23,42,0.78);
+  letter-spacing: 0.1px;
+}
+
+.hintChips{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hintChip{
+  font-size: 12px;
+  line-height: 1;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(15,23,42,0.06);
+  border: 1px solid rgba(15,23,42,0.08);
+  color: rgba(15,23,42,0.78);
+  user-select: none;
+}
+
+.hintChip b{
+  color: rgba(15,23,42,0.92);
+  font-weight: 700;
+}
+
+.hintChipEm{
+  background: rgba(15,23,42,0.10);
+  border-color: rgba(15,23,42,0.12);
+}
+
+
+
+.titleRow{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;         
+  min-width: 0;
+}
+
+
+.titleRow .title{
+  margin: 0;               
+  min-width: 0;
+}
+
+
+.titleRow .miniChip{
+  margin-top: 0;
 }
