@@ -27,6 +27,18 @@ const morandiInterp = d3
   .range(MORANDI_SEQ)
   .interpolate(d3.interpolateRgb);
 
+
+function InfoTip({ text }: { text: string }) {
+  return (
+    <span className="infoTip" tabIndex={0} role="button" aria-label="More info">
+      ⓘ
+      <span className="infoTipBubble">{text}</span>
+    </span>
+  );
+}
+
+
+
 function parseYear(dateStr: string | undefined) {
   if (!dateStr) return NaN;
   const y = +String(dateStr).slice(0, 4);
@@ -206,7 +218,7 @@ export default function App() {
 
     if (!dataAll.length) return { lo: 0, hi: 1 };
 
-    const TOP_N = 500;
+    const TOP_N = 300;
     const data = dataAll
       .slice()
       .sort((a, b) => b.track_popularity - a.track_popularity)
@@ -438,20 +450,18 @@ export default function App() {
     <div className="dashboard">
       <div className="banner">
         <div className="bannerInner">
-          <h1>1998-2025 Spotify Global Music Dataset Dashboard</h1>
+          <div className="bannerTopRow">
+            <h1>1998-2025 Spotify Global Music Dataset Dashboard</h1>
+            <div className="bannerQuickHint">Hover/Click for details • Click a card to zoom</div>
+          </div>
 
           <div className="bannerMeta">
-            <div className="bannerHint">
-              <div className="hintPrimary">Hover/Click for details • Click a card to zoom</div>
-
-              <div className="hintChips" aria-label="Interaction summary">
-                <span className="hintChip"><b>V1: </b> Year range → filters V2 & V3</span>
-                <span className="hintChip"><b>V2: </b> Duration filter (mode + slider)</span>
-                <span className="hintChip"><b>V3: </b> Album type hover → filter • Click to lock • Hide/Show dots</span>
-                <span className="hintChip hintChipEm"><b>Reset: </b>  click upper-right</span>
-              </div>
+            <div className="hintChips" aria-label="Interaction summary">
+              <span className="hintChip"><b>V1: </b> Year range → filters V2 & V3</span>
+              <span className="hintChip"><b>V2: </b> Duration filter (mode + slider)</span>
+              <span className="hintChip"><b>V3: </b> Album type hover → filter • Click to lock • Hide/Show dots</span>
+              <span className="hintChip hintChipEm"><b>Reset: </b> click upper-right</span>
             </div>
-
 
             <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
               <div className="workspaceBadge" aria-label="Workspace">
@@ -460,12 +470,12 @@ export default function App() {
               </div>
 
               <button className="miniBtn miniBtnPrimary resetBtn" onClick={resetAll} title="Reset all filters / locks">
-                  Reset
-                </button>
-
+                Reset
+              </button>
             </div>
           </div>
         </div>
+
       </div>
 
       <div className="grid">
@@ -474,12 +484,13 @@ export default function App() {
             <div className="cardHeader v1Header">
               <div className="v1Text">
                 <div className="titleRow">
-                  <p className="title">Visualization 1: Top 10 genres throughout the years (1998–2025)</p>
-                  <span className="miniChip" aria-label="Current year range">
+                  <p className="title v1Title">Visualization 1: Top 10 genres throughout the years (1998–2025)</p>
+                  <InfoTip text="Year selector filters v2 & v3 visualizations and also modifies v1. Scroll the legend for more details" />
+                  <span className="miniChip v1YearSummary" aria-label="Current year range">
                     {yearLabel}
                   </span>
                 </div>
-                <p className="subtitle">Year selector filters v2/v3 · Highlight shows selected range.</p>
+
               </div>
 
               <div className="v1HeaderRight">
@@ -552,10 +563,9 @@ export default function App() {
           <div className="card zoomCard" onClick={() => setActiveView("v2")} role="button" tabIndex={0}>
             <div className="cardHeader v2Header">
               <div className="v2Text">
-                <div className="titleRow" style={{ alignItems: "center", gap: 8 }}>
+                <div className="titleRow v2TitleRow" style={{ alignItems: "center", gap: 8 }}>
                   <p className="title">Visualization 2: Popularity vs artist followers</p>
-
-
+                  <InfoTip text="Top 300 tracks (in the current filters) ranked by popularity. Point color represents track duration in minutes. Please select All / ≥ / ≤ before adjusting the duration slider." />
                   <span className="miniChip" aria-label="Current year range">
                     {yearLabel}
                   </span>
@@ -565,7 +575,6 @@ export default function App() {
                     </span>
                   )}
                 </div>
-                <p className="subtitle">Top 500 tracks (in the filter) by popularity · Color = duration (minutes). Please select All/≥/≤ before adjusting duration filter bar.</p>
               </div>
 
               <div className="v2HeaderRight" onClick={(e) => e.stopPropagation()}>
@@ -644,6 +653,7 @@ export default function App() {
                   <p className="title" style={{ margin: 0 }}>
                     Visualization 3: Popularity distribution by album type
                   </p>
+                  <InfoTip text="Box shows median and IQR. Whiskers extend to 1.5×IQR. Dots represent a deterministic sample of tracks." />
 
                   <span className="miniChip" aria-label="Current year range">
                     {yearLabel}
@@ -678,7 +688,6 @@ export default function App() {
                 </div>
               </div>
 
-              <p className="subtitle">Box = median + IQR · Whiskers = 1.5×IQR · Dots = deterministic sample</p>
             </div>
 
             <div className="cardBody" ref={v3Ref}>
@@ -999,7 +1008,7 @@ function drawScatterTilesTopN(
     return fallback;
   }
 
-  const TOP_N = 500;
+  const TOP_N = 300;
   const data = dataAll
     .slice()
     .sort((a, b) => b.track_popularity - a.track_popularity)

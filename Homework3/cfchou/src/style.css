@@ -68,10 +68,11 @@ body{
 
 .grid{
   display:grid;
-  grid-template-rows: 1.05fr 0.95fr;
+  grid-template-rows: 0.82fr 1.18fr; 
   gap: 12px;
   min-height: 0;
 }
+
 
 .rowTop{
   display:grid;
@@ -134,7 +135,7 @@ svg{ display:block; }
   gap: 12px;
   overflow-x: auto;        
   white-space: nowrap;
-  padding-bottom: 4px;    
+  padding-bottom: 10px;    
   padding-top: 10px; 
   max-width: 55%;
 }
@@ -191,6 +192,31 @@ svg{ display:block; }
   max-width: none;
   margin: 0;
 }
+
+.bannerTopRow{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap: 14px;
+}
+
+.bannerQuickHint{
+  white-space: nowrap;
+  font-size: 13px;
+  color: rgba(15,23,42,0.70);
+  padding-bottom: 2px;
+}
+
+@media (max-width: 980px){
+  .bannerTopRow{
+    align-items:flex-start;
+    flex-direction: column;
+  }
+  .bannerQuickHint{
+    white-space: normal;
+  }
+}
+
 
 
 .banner h1 {
@@ -537,6 +563,16 @@ svg{ display:block; }
   margin-left: 10px;
 }
 
+.v1HeaderRight{
+  display:flex;
+  align-items:center;    
+  gap: 14px;
+}
+.v1YearSummary{
+  margin-top: 0;
+}
+
+
 .yearChip {
   display: flex;
   align-items: center;
@@ -751,3 +787,96 @@ svg{ display:block; }
 .titleRow .miniChip{
   margin-top: 0;
 }
+
+
+
+.subtitleRow{
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+}
+
+.infoTip{
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(15,23,42,0.72);
+
+  border: 1px solid rgba(15,23,42,0.18);
+  background: rgba(255,255,255,0.75);
+
+  cursor: pointer;
+  user-select: none;
+}
+.infoTip{
+  flex: 0 0 auto;
+  margin-left: 2px; 
+  transform: translateY(1px);
+  z-index: 999; 
+}
+
+
+.infoTip:hover{
+  background: rgba(255,255,255,0.95);
+  border-color: rgba(15,23,42,0.32);
+}
+
+.infoTipBubble{
+  position: absolute;
+  left: 28px;
+  top: 50%;
+  transform: translateY(-50%);
+
+  width: 280px;
+  padding: 10px 12px;
+
+  background: rgba(255,255,255,0.98);
+  border: 1px solid rgba(15,23,42,0.18);
+  border-radius: 12px;
+
+  box-shadow: 0 10px 28px rgba(15,23,42,0.18);
+
+  font-size: 12px;
+  color: rgba(15,23,42,0.85);
+  line-height: 1.4;
+
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+  z-index: 999; 
+}
+
+.infoTip:hover .infoTipBubble,
+.infoTip:focus .infoTipBubble{
+  opacity: 1;
+}
+
+@media (max-width: 900px){
+  .infoTipBubble{
+    left: auto;
+    right: 28px;
+  }
+}
+
+.v1Title{
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+
+@media (max-width: 900px){
+  .v1Title{
+    white-space: normal;
+  }
+}
+
+
