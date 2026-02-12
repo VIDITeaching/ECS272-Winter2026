@@ -176,7 +176,7 @@ function initChart() {
 
     const stepColors = d3.scaleOrdinal<StepKey, string>()
         .domain(steps)
-        .range(d3.schemePastel1)
+        .range(d3.schemeSet2)
 
     chart
         .append('g')

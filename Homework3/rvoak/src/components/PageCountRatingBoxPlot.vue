@@ -127,7 +127,7 @@ function initChart() {
         .nice()
         .range([margin.top + innerHeight, margin.top])
 
-    const pastel = d3.schemePastel1
+    const pastel = d3.schemePastel2
 
     chart
         .append('g')
