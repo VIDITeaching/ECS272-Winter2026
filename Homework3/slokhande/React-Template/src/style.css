@@ -1,0 +1,129 @@
+:root {
+  --bg: #0b0c10;
+  --card: #14161d;
+  --text: #e8e8ea;
+  --muted: #a9abb3;
+  --stroke: #2a2d3a;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+  background: var(--bg);
+  color: var(--text);
+}
+
+.page {
+  padding: 18px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.header h1 { margin: 0 0 6px 0; font-size: 22px; }
+.subtitle { margin: 0; color: var(--muted); font-size: 13px; }
+.loading { padding: 18px 0; color: var(--muted); }
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  padding: 12px;
+  min-height: 320px;
+}
+
+.card-wide {
+  grid-column: 1 / -1;
+  min-height: 440px;
+}
+
+.card-head h2 {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+}
+
+.hint {
+  margin: 0 0 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.viz {
+  width: 100%;
+  height: 260px;
+  position: relative; 
+}
+.card-wide .viz { height: 360px; }
+
+svg text { fill: var(--text); }
+.axis path, .axis line { stroke: #6b6f7f; }
+.gridline line { stroke: #2a2d3a; }
+.legend text { fill: var(--text); }
+
+.tooltip {
+  position: absolute;
+  pointer-events: none;
+  z-index: 20;
+  background: rgba(20, 22, 29, 0.96);
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  padding: 10px;
+  color: var(--text);
+  font-size: 12px;
+  max-width: 280px;
+  box-shadow: 0 8px 22px rgba(0,0,0,0.4);
+  opacity: 0;
+}
+
+.selection-rect {
+  fill: rgba(232, 232, 234, 0.09);
+  stroke: rgba(232, 232, 234, 0.35);
+}
+
+.controls {
+  grid-column: 1 / -1;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+
+.controls-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 0.6fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.control-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.control-value { font-size: 12px; color: var(--text); }
+.control-note { margin-top: 6px; font-size: 11px; color: var(--muted); }
+
+.pill-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.pill {
+  background: transparent;
+  border: 1px solid var(--stroke);
+  color: var(--text);
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pill:hover { border-color: #4b4f62; }
+.pill-active { background: rgba(232,232,234,0.12); border-color: rgba(232,232,234,0.35); } 
+
+.viz svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
