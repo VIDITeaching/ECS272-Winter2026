@@ -1,14 +1,10 @@
 <script setup lang="ts">
-import { isEmpty} from 'lodash'
-import { ref, watch, onMounted} from 'vue'
+import { ref, watch, onMounted, onUnmounted } from 'vue'
 import * as d3 from 'd3'
+import { isEmpty } from 'lodash'
 
-interface Book {
-    genre: string;
-    pageCount: number;
-}
-
-const books = ref<Book[]>([])
+const books = ref<any[]>([])
+const masterData = ref<any[]>([])
 const size = ref({ width: 0, height: 0 })
 const margin = { left: 20, right: 250, top: 40, bottom: 40 }
 const chartContainer = ref<HTMLElement | null>(null)
@@ -16,102 +12,111 @@ const chartContainer = ref<HTMLElement | null>(null)
 async function read() {
     try {
         const dataPath = new URL('../../data/top_1000_most_swapped_books.csv', import.meta.url).href;
-        const csvData = await d3.csv(dataPath, (d) => {
-            return {
-                genre: d.genre as string,
-                pageCount: +d.pageCount!
-            }
-        })
-        // Filter for pages between 300 and 350
-        books.value = csvData.filter(d => d.pageCount >= 300 && d.pageCount <= 350)
+        const csvData = await d3.csv(dataPath, (d) => ({
+            genre: d.genre as string,
+            pageCount: +d.pageCount!
+        }))
+        masterData.value = csvData
+        books.value = csvData
     } catch (e) {
         console.error("Error loading CSV:", e)
     }
 }
 
-// Resize graph depending on browser window
 function onResize() {
     if (!chartContainer.value) return
     size.value = { 
         width: chartContainer.value.clientWidth, 
-        height: chartContainer.value.clientHeight 
+        height: 400 
     }
 }
 
 function initChart() {
-    const svg = d3.select('#pie-svg')
-    svg.selectAll('*').remove()
+    // Reset for every bar
+    const svg = d3.select(chartContainer.value).select('svg');
+    svg.selectAll('*').remove();
+    const g = svg.append('g').attr('class', 'main-group');
+
 
     const genreCounts = d3.rollup(books.value, v => v.length, d => d.genre)
     const pieData = Array.from(genreCounts, ([name, value]) => ({ name, value }))
         .sort((a, b) => b.value - a.value)
+        .slice(0, 15)
 
     const width = size.value.width
     const height = size.value.height
     const radius = Math.min(width - margin.right, height) / 2 - margin.top
 
-    // Setup Red scale
-    const maxCount = d3.max(pieData, d => d.value) || 0
-    const minCount = d3.min(pieData, d => d.value) || 0
-    
+    g.attr('transform', `translate(${(width - margin.right) / 2 + margin.left}, ${height / 2})`)
+
     const colorScale = d3.scaleSequential()
-        .domain([minCount, maxCount]) // Light red for min, Dark red for max
+        .domain([0, d3.max(pieData, d => d.value) || 10])
         .interpolator(d3.interpolateReds)
 
-    // Generate pie chart
-    const pie = d3.pie<{name: string, value: number}>()
-        .value(d => d.value)
-        .sort(null)
+    const pie = d3.pie<any>().value(d => d.value).sort(null)
+    const arc = d3.arc<any>().innerRadius(0).outerRadius(radius)
 
-    const arc = d3.arc<d3.PieArcDatum<{name: string, value: number}>>()
-        .innerRadius(0) 
-        .outerRadius(radius)
+    // Animation for pie chart
+    const arcs = pie(pieData);
 
-    const mainGroup = svg.append('g')
-        .attr('transform', `translate(${(width - margin.right) / 2 + margin.left}, ${height / 2})`)
+    const path = g.selectAll('path')
+        .data(arcs, (d: any) => d.data.name)
 
-    mainGroup.selectAll('path')
-        .data(pie(pieData))
-        .join('path')
-        .attr('d', arc)
+    // Remove
+    path.exit().transition().duration(500).attr('opacity', 0).remove()
+
+    // Update new genres
+    path.enter()
+        .append('path')
         .attr('fill', d => colorScale(d.data.value))
-        .attr('stroke', '#ccc')
-        .style('stroke-width', '1px')
+        .attr('stroke', 'white')
+        .style('stroke-width', '2px')
+        .each(function(d) { 
+            (this as any)._current = { startAngle: 0, endAngle: 0 }; 
+        })
+        .merge(path as any)
+        .transition()
+        .duration(1200) 
+        .ease(d3.easeExpOut)
+        .attrTween('d', function(d) {
+            const interpolate = d3.interpolate((this as any)._current, d);
+            (this as any)._current = interpolate(0);
+            return (t) => arc(interpolate(t)) as string;
+        })
+        .attr('fill', d => colorScale(d.data.value));
 
-    // Generate legend
-    const legend = svg.append('g')
-        .attr('transform', `translate(${width - margin.right + 40}, ${height / 2 - (10 * 11) - 110})`);
+    // Legend Refresh
+    svg.select("g.legend").remove();
+    const legend = svg.append('g').attr('class', 'legend')
+        .attr('transform', `translate(${width - margin.right + 20}, ${margin.top})`);
 
-    pieData.slice(0, 20).forEach((d, i) => {
-        const row = legend.append('g')
-            .attr('transform', `translate(0, ${i * 22})`);
-
-        row.append('rect')
-            .attr('width', 14)
-            .attr('height', 14)
-            .attr('fill', colorScale(d.value))
-            .attr('stroke', '#ccc');
-
-        row.append('text')
-            .attr('x', 24)
-            .attr('y', 12)
-            .style('font-size', '13px')
-            .style('white-space', 'nowrap') 
-            .text(`${d.name} (${d.value})`);
+    pieData.forEach((d, i) => {
+        const row = legend.append('g').attr('transform', `translate(0, ${i * 22})`);
+        row.append('rect').attr('width', 14).attr('height', 14).attr('fill', colorScale(d.value));
+        row.append('text').attr('x', 24).attr('y', 12).style('font-size', '12px').text(`${d.name} (${d.value})`);
     });
 }
 
-watch([books, size], ([bVal, sVal]) => {
-    if (!isEmpty(bVal) && sVal.width > 0 && sVal.height > 0) {
-        initChart()
-    }
+const handleFilterEvent = (event: any) => {
+    const { min, max } = event.detail
+    books.value = masterData.value.filter(d => d.pageCount >= min && d.pageCount < max)
+}
+
+watch([books, size], () => {
+    if (books.value.length > 0 && size.value.width > 0) initChart()
 }, { deep: true })
 
-onMounted(async () => {
+onMounted(() => {
     read()
     onResize()
+    window.addEventListener('resize', onResize)
+    window.addEventListener('filter-by-page-range', handleFilterEvent)
 })
 
+onUnmounted(() => {
+    window.removeEventListener('resize', onResize)
+    window.removeEventListener('filter-by-page-range', handleFilterEvent)
+})
 </script>
 
 <template>
@@ -123,6 +128,6 @@ onMounted(async () => {
 <style scoped>
 .chart-wrapper {
     width: 100%;
-    height: 100%;
+    height: 400px;
 }
 </style>

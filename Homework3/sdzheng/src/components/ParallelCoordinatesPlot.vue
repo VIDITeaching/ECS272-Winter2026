@@ -94,11 +94,13 @@ function drawChart() {
 
     // Draw Parallel Coordinate Lines
     const lineGenerator = d3.line();
+
     svg.append("g")
         .selectAll("path")
         .data(books.value)
         .enter()
         .append("path")
+        .attr("class", "parallel-line")
         .attr("d", (d) => {
             const points: [number, number][] = dimensions.map(p => [
                 xScale(p)!, 
@@ -110,6 +112,58 @@ function drawChart() {
         .style("stroke", d => colorScale(d.language) as string)
         .style("opacity", 0.15)
         .style("stroke-width", "1px")
+        // Interaction for highlighying
+        .on("mouseover", function(event, d) {
+            const selectedLanguage = d.language;
+
+            // Fade lines except selected
+            svg.selectAll(".parallel-line").each(function(node: any) {
+                const element = d3.select(this);
+                if (node.language === selectedLanguage) {
+                    element
+                        .style("opacity", 1.0)
+                        .style("stroke-width", "3.5px")
+                        .raise(); 
+                } else {
+                    element
+                        .transition().duration(100)
+                        .style("opacity", 0.01)
+                        .style("stroke-width", "1px");
+                }
+            });
+
+            // highlight selected language lines
+            d3.selectAll(".parallel-line")
+                .filter((node: any) => node.language === selectedLanguage)
+                .transition().duration(100)
+                .style("opacity", 0.8)
+                .style("stroke-width", "4.5px");
+        
+            d3.selectAll(".parallel-line")
+                .filter((node: any) => node.language === selectedLanguage)
+                .raise();
+
+            // Tooltip
+            d3.select("#tooltip")
+                .style("opacity", 1)
+                .html(`<strong>Language:</strong> ${selectedLanguage}`)
+                .style("left", (event.pageX + 15) + "px")
+                .style("top", (event.pageY - 28) + "px");
+        })
+        .on("mousemove", function(event) {
+            d3.select("#tooltip")
+                .style("left", (event.pageX + 15) + "px")
+                .style("top", (event.pageY - 28) + "px");
+        })
+        .on("mouseleave", function() {
+            // reset
+            d3.selectAll(".parallel-line")
+                .transition().duration(200)
+                .style("opacity", 0.15)
+                .style("stroke-width", "1px");
+            
+            d3.select("#tooltip").style("opacity", 0);
+        });
 
     // Draw Axes
     svg.selectAll(".axis")
@@ -132,5 +186,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div ref="chartContainer" style="width: 100%; height: 500px;"></div>
+  <div style="position: relative;">
+    <div ref="chartContainer" style="width: 100%; height: 500px;"></div>
+    <div id="tooltip" style="position: absolute; opacity: 0; background: white; border: 1px solid #ccc; padding: 10px; border-radius: 4px; pointer-events: none; font-size: 12px; z-index: 10;"></div>
+  </div>
 </template>
