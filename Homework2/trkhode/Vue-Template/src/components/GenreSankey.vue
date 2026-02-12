@@ -6,7 +6,7 @@ import { storeToRefs } from 'pinia'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useDashboardStore } from '../stores/dashboardStore'
 
-type NodeGroup = 'genre' | 'audience' | 'adapted'
+type NodeGroup = 'genre' | 'audience' | 'rating' | 'adapted'
 
 type NodeDatum = {
   name: string
@@ -19,10 +19,12 @@ type LinkDatum = {
   value: number
 }
 
+type RatingBucket = '4.5-5.0' | '4.0-4.49' | '3.5-3.99' | '<3.5' | 'Unknown'
+
 const nodes = ref<NodeDatum[]>([])
 const links = ref<LinkDatum[]>([])
 const totalCount = ref(0)
-const rawRows = ref<Array<{ genre: string; age: 'Children' | 'Adult'; adapted: boolean }>>([])
+const rawRows = ref<Array<{ genre: string; age: 'Children' | 'Young Adult' | 'Adult'; adapted: boolean; rating: RatingBucket }>>([])
 
 const size = ref({ width: 0, height: 0 })
 const margin = { top: 56, right: 48, bottom: 32, left: 48 }
@@ -31,26 +33,39 @@ const resizeObserver = ref<ResizeObserver | null>(null)
 const tooltipRef = ref<HTMLDivElement | null>(null)
 
 const dashboardStore = useDashboardStore()
-const { selectedGenre, selectedAudience, selectedAdapted } = storeToRefs(dashboardStore)
+const { selectedGenre, selectedAudience, selectedAdapted, selectedRating } = storeToRefs(dashboardStore)
 
-const genrePalette = d3.scaleOrdinal<string, string>(d3.schemeTableau10)
 const audienceColors: Record<string, string> = {
   Children: '#1e88e5', // darker blue
+  'Young Adult': '#8e6ac8',
   Adult: '#ffb703',
 }
 const adaptedColors: Record<string, string> = {
   Adapted: '#4caf50',
   'Not adapted': '#c4c4c4',
 }
+const ratingColor = '#cbd5e1'
 
 const GENRE_LIMIT = 8
 
-function normalizeAge(age: string): 'Children' | 'Adult' {
-  return age.toLowerCase() === 'children' ? 'Children' : 'Adult'
+function normalizeAge(age: string): 'Children' | 'Young Adult' | 'Adult' {
+  const normalized = age.trim().toLowerCase()
+  if (normalized === 'children') return 'Children'
+  if (normalized === 'young adult') return 'Young Adult'
+  return 'Adult'
 }
 
 function normalizeAdapted(val: string) {
   return val.toLowerCase() === 'true' ? 'Adapted' : 'Not adapted'
+}
+
+function getRatingBucket(value: string): RatingBucket {
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed)) return 'Unknown'
+  if (parsed >= 4.5) return '4.5-5.0'
+  if (parsed >= 4.0) return '4.0-4.49'
+  if (parsed >= 3.5) return '3.5-3.99'
+  return '<3.5'
 }
 
 function getTopGenres(rows: Array<{ genre: string }>, limit: number) {
@@ -65,7 +80,7 @@ function getTopGenres(rows: Array<{ genre: string }>, limit: number) {
     .map(([genre]) => genre)
 }
 
-function applyFilters(rows: Array<{ genre: string; age: 'Children' | 'Adult'; adapted: boolean }>) {
+function applyFilters(rows: Array<{ genre: string; age: 'Children' | 'Young Adult' | 'Adult'; adapted: boolean; rating: RatingBucket }>) {
   let filtered = rows
 
   if (selectedAudience.value) {
@@ -75,6 +90,10 @@ function applyFilters(rows: Array<{ genre: string; age: 'Children' | 'Adult'; ad
   if (selectedAdapted.value) {
     const isAdapted = selectedAdapted.value === 'Adapted'
     filtered = filtered.filter((d) => d.adapted === isAdapted)
+  }
+
+  if (selectedRating.value) {
+    filtered = filtered.filter((d) => d.rating === selectedRating.value)
   }
 
   if (selectedGenre.value) {
@@ -124,15 +143,27 @@ function computeGraph() {
 
   const audienceNodes: NodeDatum[] = [
     { name: 'Children', group: 'audience' },
+    { name: 'Young Adult', group: 'audience' },
     { name: 'Adult', group: 'audience' },
   ]
+
+  const ratingOrder: RatingBucket[] = ['4.5-5.0', '4.0-4.49', '3.5-3.99', '<3.5', 'Unknown']
+  const ratingCounts = d3.rollups(
+    filtered,
+    (v) => v.length,
+    (d) => d.rating
+  )
+  const ratingSet = new Set(ratingCounts.map(([r]) => r))
+  const ratingNodes: NodeDatum[] = ratingOrder
+    .filter((bucket) => ratingSet.has(bucket))
+    .map((bucket) => ({ name: bucket, group: 'rating' }))
 
   const adaptedNodes: NodeDatum[] = [
     { name: 'Adapted', group: 'adapted' },
     { name: 'Not adapted', group: 'adapted' },
   ]
 
-  nodes.value = [...genreNodes, ...audienceNodes, ...adaptedNodes]
+  nodes.value = [...genreNodes, ...audienceNodes, ...ratingNodes, ...adaptedNodes]
 
   // Links: genre -> audience
   const ga = d3.rollups(
@@ -149,22 +180,37 @@ function computeGraph() {
     })
   })
 
-  // Links: audience -> adapted
-  const aa = d3.rollups(
+  // Links: audience -> rating
+  const ar = d3.rollups(
     filtered,
     (v) => v.length,
     (d) => d.age,
-    (d) => (d.adapted ? 'Adapted' : 'Not adapted')
+    (d) => d.rating
   )
 
-  const linksAA: LinkDatum[] = []
-  aa.forEach(([aud, adaptArr]) => {
-    adaptArr.forEach(([status, count]) => {
-      if (count > 0) linksAA.push({ source: aud, target: status, value: count })
+  const linksAR: LinkDatum[] = []
+  ar.forEach(([aud, ratingArr]) => {
+    ratingArr.forEach(([bucket, count]) => {
+      if (count > 0) linksAR.push({ source: aud, target: bucket, value: count })
     })
   })
 
-  links.value = [...linksGA, ...linksAA]
+  // Links: rating -> adapted
+  const ra = d3.rollups(
+    filtered,
+    (v) => v.length,
+    (d) => d.rating,
+    (d) => (d.adapted ? 'Adapted' : 'Not adapted')
+  )
+
+  const linksRA: LinkDatum[] = []
+  ra.forEach(([bucket, adaptArr]) => {
+    adaptArr.forEach(([status, count]) => {
+      if (count > 0) linksRA.push({ source: bucket, target: status, value: count })
+    })
+  })
+
+  links.value = [...linksGA, ...linksAR, ...linksRA]
 }
 
 async function read() {
@@ -177,7 +223,8 @@ async function read() {
         const genre = (d.genre ?? '').trim()
         const age = normalizeAge((d.age_category ?? '').trim())
         const adapted = normalizeAdapted((d.adapted_to_movie ?? '').trim())
-        return { genre, age, adapted }
+        const rating = getRatingBucket((d.rating_average ?? '').trim())
+        return { genre, age, adapted, rating }
       })
       .filter((d) => d.genre.length > 0)
 
@@ -185,6 +232,7 @@ async function read() {
       genre: d.genre,
       age: d.age,
       adapted: d.adapted === 'Adapted',
+      rating: d.rating,
     }))
 
     computeGraph()
@@ -204,8 +252,9 @@ function onResize() {
 }
 
 function nodeColor(node: any) {
-  if (node.group === 'genre') return genrePalette(node.name)
+  if (node.group === 'genre') return '#9aa0a6'
   if (node.group === 'audience') return audienceColors[node.name] ?? '#999'
+  if (node.group === 'rating') return ratingColor
   if (node.group === 'adapted') return adaptedColors[node.name] ?? '#777'
   return '#999'
 }
@@ -240,7 +289,7 @@ function render() {
     .data(layoutLinks)
     .join('path')
     .attr('d', sankeyLinkHorizontal())
-    .attr('stroke', (d: any) => nodeColor(d.source))
+    .attr('stroke', '#b0b7c3')
     .attr('stroke-width', (d: any) => Math.max(1, d.width))
     .attr('class', 'sankey-link')
     .attr('stroke-opacity', 0.35)
@@ -292,6 +341,7 @@ function render() {
     if (selectedGenre.value) active.add(selectedGenre.value)
     if (selectedAudience.value) active.add(selectedAudience.value)
     if (selectedAdapted.value) active.add(selectedAdapted.value)
+    if (selectedRating.value) active.add(selectedRating.value)
 
     if (active.size === 0) {
       linkSelection.attr('stroke-opacity', 0.35)
@@ -361,6 +411,8 @@ function render() {
         dashboardStore.setSelectedGenre(selectedGenre.value === d.name ? null : d.name)
       } else if (d.group === 'audience') {
         dashboardStore.setSelectedAudience(selectedAudience.value === d.name ? null : d.name)
+      } else if (d.group === 'rating') {
+        dashboardStore.setSelectedRating(selectedRating.value === d.name ? null : d.name)
       } else if (d.group === 'adapted') {
         dashboardStore.setSelectedAdapted(selectedAdapted.value === d.name ? null : d.name)
       }
@@ -374,7 +426,7 @@ function render() {
     .attr('y', margin.top - 22)
     .attr('font-size', '1.15rem')
     .attr('font-weight', '700')
-    .text('How genres flow to audience and movie adaptations')
+    .text('How genres flow to audience, ratings, and adaptations')
 
   // Subtitle
   svg
@@ -406,7 +458,7 @@ onBeforeUnmount(() => {
 })
 
 watch([nodes, links, size], () => render(), { deep: true })
-watch([selectedGenre, selectedAudience, selectedAdapted], () => {
+watch([selectedGenre, selectedAudience, selectedAdapted, selectedRating], () => {
   computeGraph()
 })
 </script>
@@ -415,7 +467,7 @@ watch([selectedGenre, selectedAudience, selectedAdapted], () => {
   <div class="chart-wrapper">
     <div class="chart-header">
       <h2>How genres lead to adaptations</h2>
-      <p>Flow from Genre → Audience → Adapted vs Not adapted. Hover for details, click to filter.</p>
+      <p>Flow from Genre → Audience → Rating → Adapted vs Not adapted. Hover for details, click to filter.</p>
     </div>
     <div class="chart-container" ref="container">
       <svg id="genre-sankey-svg" width="100%" height="100%"></svg>

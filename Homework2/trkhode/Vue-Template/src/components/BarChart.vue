@@ -14,10 +14,13 @@ interface GenreBar extends Bar {
     total: number
 }
 
+type RatingBucket = '4.5-5.0' | '4.0-4.49' | '3.5-3.99' | '<3.5' | 'Unknown'
+
 interface RawRow {
     genre: string
     adapted: boolean
-    age: 'Children' | 'Adult'
+    age: 'Children' | 'Young Adult' | 'Adult'
+    rating: RatingBucket
     year: number | null
 }
 
@@ -32,12 +35,24 @@ const resizeObserver = ref<ResizeObserver | null>(null)
 const tooltipRef = ref<HTMLDivElement | null>(null)
 
 const dashboardStore = useDashboardStore()
-const { selectedGenre, selectedAudience, selectedAdapted } = storeToRefs(dashboardStore)
+const { selectedGenre, selectedAudience, selectedAdapted, selectedRating } = storeToRefs(dashboardStore)
 
 const OTHER_GENRES_LIMIT = 8
 
-function normalizeAge(value: string): 'Children' | 'Adult' {
-    return value.toLowerCase() === 'children' ? 'Children' : 'Adult'
+function normalizeAge(value: string): 'Children' | 'Young Adult' | 'Adult' {
+    const normalized = value.trim().toLowerCase()
+    if (normalized === 'children') return 'Children'
+    if (normalized === 'young adult') return 'Young Adult'
+    return 'Adult'
+}
+
+function getRatingBucket(value: string): RatingBucket {
+    const parsed = Number(value)
+    if (!Number.isFinite(parsed)) return 'Unknown'
+    if (parsed >= 4.5) return '4.5-5.0'
+    if (parsed >= 4.0) return '4.0-4.49'
+    if (parsed >= 3.5) return '3.5-3.99'
+    return '<3.5'
 }
 
 function getTopGenres(rows: RawRow[], limit: number) {
@@ -62,6 +77,10 @@ function applyFilters(rows: RawRow[]) {
     if (selectedAdapted.value) {
         const isAdapted = selectedAdapted.value === 'Adapted'
         filtered = filtered.filter((d) => d.adapted === isAdapted)
+    }
+
+    if (selectedRating.value) {
+        filtered = filtered.filter((d) => d.rating === selectedRating.value)
     }
 
     if (selectedGenre.value) {
@@ -118,6 +137,7 @@ async function read() {
                 genre: (d.genre ?? '').trim(),
                 adapted: (d.adapted_to_movie ?? '').trim().toLowerCase() === 'true',
                 age: normalizeAge((d.age_category ?? '').trim()),
+                rating: getRatingBucket((d.rating_average ?? '').trim()),
                 year: Number.isFinite(Number(d.publicationYear)) ? Number(d.publicationYear) : null,
             }))
             .filter((d) => d.genre.length > 0)
@@ -165,9 +185,9 @@ function updateChart() {
         .domain([0, xMax])
         .nice()
 
-    // Custom palette: blue for adapted, yellow for not adapted
-    const adaptedColor = '#1e88e5'
-    const notAdaptedColor = '#fdd835'
+    // Match Sankey adaptation colors for consistency
+    const adaptedColor = '#4caf50'
+    const notAdaptedColor = '#c4c4c4'
 
     const t = chartContainer.transition().duration(500).ease(d3.easeCubicInOut)
 
@@ -387,7 +407,7 @@ watch(
     { deep: true }
 )
 
-watch([selectedGenre, selectedAudience, selectedAdapted], () => {
+watch([selectedGenre, selectedAudience, selectedAdapted, selectedRating], () => {
     computeBars()
     applySelection()
 })

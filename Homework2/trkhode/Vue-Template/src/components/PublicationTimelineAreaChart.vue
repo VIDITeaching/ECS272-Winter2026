@@ -8,14 +8,18 @@ import { useDashboardStore } from '../stores/dashboardStore'
 interface DecadeStack {
   decade: number
   children: number
+  youngAdult: number
   adult: number
   total: number
 }
 
+type RatingBucket = '4.5-5.0' | '4.0-4.49' | '3.5-3.99' | '<3.5' | 'Unknown'
+
 interface RawRow {
   genre: string
-  age: 'Children' | 'Adult'
+  age: 'Children' | 'Young Adult' | 'Adult'
   adapted: boolean
+  rating: RatingBucket
   year: number | null
 }
 
@@ -30,17 +34,30 @@ const yearSpan = ref('')
 const tooltipRef = ref<HTMLDivElement | null>(null)
 
 const dashboardStore = useDashboardStore()
-const { selectedGenre, selectedAudience, selectedAdapted } = storeToRefs(dashboardStore)
+const { selectedGenre, selectedAudience, selectedAdapted, selectedRating } = storeToRefs(dashboardStore)
 
 const colors = {
   children: '#1e88e5', // darker blue for contrast
+  youngAdult: '#8e6ac8', // purple for young adult
   adult: '#ffb703', // amber
 }
 
 const OTHER_GENRES_LIMIT = 8
 
-function normalizeAge(value: string): 'Children' | 'Adult' {
-  return value.toLowerCase() === 'children' ? 'Children' : 'Adult'
+function normalizeAge(value: string): 'Children' | 'Young Adult' | 'Adult' {
+  const normalized = value.trim().toLowerCase()
+  if (normalized === 'children') return 'Children'
+  if (normalized === 'young adult') return 'Young Adult'
+  return 'Adult'
+}
+
+function getRatingBucket(value: string): RatingBucket {
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed)) return 'Unknown'
+  if (parsed >= 4.5) return '4.5-5.0'
+  if (parsed >= 4.0) return '4.0-4.49'
+  if (parsed >= 3.5) return '3.5-3.99'
+  return '<3.5'
 }
 
 function getTopGenres(rows: RawRow[], limit: number) {
@@ -65,6 +82,10 @@ function applyFilters(rows: RawRow[]) {
   if (selectedAdapted.value) {
     const isAdapted = selectedAdapted.value === 'Adapted'
     filtered = filtered.filter((d) => d.adapted === isAdapted)
+  }
+
+  if (selectedRating.value) {
+    filtered = filtered.filter((d) => d.rating === selectedRating.value)
   }
 
   if (selectedGenre.value) {
@@ -97,7 +118,8 @@ function computeSeries() {
     filtered,
     (group) => ({
       children: group.filter((d) => d.age.toLowerCase() === 'children').length,
-      adult: group.filter((d) => d.age.toLowerCase() !== 'children').length,
+      youngAdult: group.filter((d) => d.age.toLowerCase() === 'young adult').length,
+      adult: group.filter((d) => d.age.toLowerCase() === 'adult').length,
     }),
     (d) => Math.floor(d.year! / 10) * 10
   )
@@ -106,8 +128,9 @@ function computeSeries() {
     .map(([decade, counts]) => ({
       decade,
       children: counts.children,
+      youngAdult: counts.youngAdult,
       adult: counts.adult,
-      total: counts.children + counts.adult,
+      total: counts.children + counts.youngAdult + counts.adult,
     }))
     .sort((a, b) => d3.ascending(a.decade, b.decade))
 
@@ -138,6 +161,7 @@ async function read() {
           age,
           genre: (d.genre ?? '').trim(),
           adapted: (d.adapted_to_movie ?? '').trim().toLowerCase() === 'true',
+          rating: getRatingBucket((d.rating_average ?? '').trim()),
         }
       })
       .filter((d) => d.year !== null && d.age.length > 0 && d.genre.length > 0)
@@ -185,7 +209,7 @@ function render() {
 
   const stackGen = d3
     .stack<DecadeStack>()
-    .keys(['children', 'adult'] as const)
+    .keys(['children', 'youngAdult', 'adult'] as const)
     .order(d3.stackOrderNone)
     .offset(d3.stackOffsetNone)
 
@@ -263,13 +287,17 @@ function render() {
 
   const areaPaths = svg
     .select<SVGGElement>('g.area-layer')
-    .selectAll<SVGPathElement, d3.Series<DecadeStack, 'children' | 'adult'>>('path')
+    .selectAll<SVGPathElement, d3.Series<DecadeStack, 'children' | 'youngAdult' | 'adult'>>('path')
     .data(stacked, (d: any) => d.key)
 
   const areaEnter = areaPaths
     .enter()
     .append('path')
-    .attr('fill', (d) => (d.key === 'children' ? colors.children : colors.adult))
+    .attr('fill', (d) => {
+      if (d.key === 'children') return colors.children
+      if (d.key === 'youngAdult') return colors.youngAdult
+      return colors.adult
+    })
     .attr('stroke', '#111')
     .attr('stroke-width', 0.6)
     .attr('opacity', 0.95)
@@ -337,8 +365,8 @@ function render() {
       .attr('class', 'legend-bg')
       .attr('x', -12)
       .attr('y', -8)
-      .attr('width', 190)
-      .attr('height', 28)
+      .attr('width', 240)
+      .attr('height', 46)
       .attr('rx', 6)
       .attr('fill', 'rgba(255,255,255,0.9)')
       .attr('stroke', '#d3d6dd')
@@ -347,10 +375,11 @@ function render() {
 
   const legendGroup = svg
     .select<SVGGElement>('g.legend')
-    .attr('transform', `translate(${size.value.width - margin.right - 170}, ${margin.top - 32})`)
+    .attr('transform', `translate(${size.value.width - margin.right - 240}, ${margin.top - 40})`)
 
   const entries = [
     { key: 'Children', color: colors.children },
+    { key: 'Young Adult', color: colors.youngAdult },
     { key: 'Adult', color: colors.adult },
   ]
 
@@ -360,7 +389,18 @@ function render() {
   legendEnter.append('rect').attr('width', 14).attr('height', 14).attr('stroke', '#111')
   legendEnter.append('text').attr('x', 20).attr('y', 12).attr('font-size', '0.9rem')
 
-  legendEnter.merge(legendItems as any).attr('transform', (_d, i) => `translate(${i * 90}, 0)`)
+  const legendPositions = [
+    { x: 0, y: 0 },     // Children
+    { x: 120, y: 0 },   // Young Adult
+    { x: 0, y: 20 },    // Adult (second row)
+  ]
+
+  legendEnter
+    .merge(legendItems as any)
+    .attr('transform', (_d, i) => {
+      const pos = legendPositions[i] ?? { x: i * 100, y: 0 }
+      return `translate(${pos.x}, ${pos.y})`
+    })
 
   legendEnter
     .merge(legendItems as any)
@@ -402,12 +442,14 @@ function render() {
     if (!tooltip || !chart) return
     const total = data.total
     const childPct = total > 0 ? (data.children / total) * 100 : 0
+    const youngAdultPct = total > 0 ? (data.youngAdult / total) * 100 : 0
     const adultPct = total > 0 ? (data.adult / total) * 100 : 0
 
     tooltip.innerHTML = `
       <div class="tooltip-title">${data.decade}s</div>
       <div class="tooltip-row"><span>Total:</span><strong>${total}</strong></div>
       <div class="tooltip-row"><span>Children:</span><strong>${data.children} (${childPct.toFixed(1)}%)</strong></div>
+      <div class="tooltip-row"><span>Young Adult:</span><strong>${data.youngAdult} (${youngAdultPct.toFixed(1)}%)</strong></div>
       <div class="tooltip-row"><span>Adult:</span><strong>${data.adult} (${adultPct.toFixed(1)}%)</strong></div>
     `
 
@@ -471,7 +513,7 @@ onBeforeUnmount(() => {
 })
 
 watch([series, size], () => render(), { deep: true })
-watch([selectedGenre, selectedAudience, selectedAdapted], () => {
+watch([selectedGenre, selectedAudience, selectedAdapted, selectedRating], () => {
   computeSeries()
 })
 </script>
@@ -480,7 +522,7 @@ watch([selectedGenre, selectedAudience, selectedAdapted], () => {
   <div class="chart-wrapper">
     <div class="chart-header">
       <h2>When were these books published?</h2>
-      <p>Stacked area shows counts by audience (Children vs Adult) over decades. Hover for details.</p>
+      <p>Stacked area shows counts by audience (Children, Young Adult, Adult) over decades. Hover for details.</p>
     </div>
     <div class="chart-container" ref="container">
       <svg id="publication-area-svg" width="100%" height="100%"></svg>
