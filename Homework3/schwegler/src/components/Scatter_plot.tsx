@@ -238,7 +238,7 @@ export default function ScatterPlot({ selectedGenres }: ScatterPlotProps) {
       .attr('text-anchor', 'middle')
       .style('font-size', `${labelFont}px`)
       .style('font-weight', '600')
-      .text('Average Rating');
+      .text('Rating');
 
     g.append('text')
       .attr('x', 0)
